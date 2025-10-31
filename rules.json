@@ -1,0 +1,127 @@
+{
+  "questions": [
+    {
+      "id": "district",
+      "text": "В каком районе вы хотите выбрать квартиру?",
+      "options": [
+        {"label":"Зелёнка","value":"Зелёнка"},
+        {"label":"Черниковка","value":"Черниковка"},
+        {"label":"Центр","value":"Центр"},
+        {"label":"Сипайлово","value":"Сипайлово"}
+      ]
+    },
+    {
+      "id": "budget",
+      "text": "Какой у вас бюджет?",
+      "options": [
+        {"label":"Низкий","value":"low"},
+        {"label":"Средний","value":"medium"},
+        {"label":"Высокий","value":"high"}
+      ]
+    },
+    {
+      "id": "floors",
+      "text": "Предпочитаете высокие дома?",
+      "options": [
+        {"label":"Да","value":"high"},
+        {"label":"Нет","value":"low"}
+      ]
+    },
+    {
+      "id": "near_park",
+      "text": "Хотите рядом парк/зелень?",
+      "options": [
+        {"label":"Да","value":"yes"},
+        {"label":"Не важно","value":"either"}
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "id":"zhk_sunny",
+      "name":"ЖК «Солнечный»",
+      "image":"resources/zhk_sunny.jpg",
+      "description":"Уютный жилой комплекс в Сипайлово с отличной инсоляцией и инфраструктурой."
+    },
+    {
+      "id":"zhk_rechnoi",
+      "name":"ЖК «Речной»",
+      "image":"resources/Речной.jpg",
+      "description":"Комфортный комплекс в Зелёнке, эконом-вариант рядом с рекой."
+    },
+    {
+      "id":"zhk_centerlux",
+      "name":"ЖК «Центр Люкс»",
+      "image":"resources/zhk_centerlux.jpg",
+      "description":"Премиум-вариант в центре города для тех, кто ценит удобство и статус."
+    },
+    {
+      "id":"zhk_green",
+      "name":"ЖК «Зелёный квартал»",
+      "image":"resources/zhk_green.jpg",
+      "description":"Комплекс в Черниковке рядом с парком, много зелёных зон и прогулочных аллей."
+    },
+    {
+      "id":"zhk_skyline",
+      "name":"ЖК «Skyline»",
+      "image":"resources/zhk_skyline.jpg",
+      "description":"Небоскрёбы в Сипайлово — для тех, кто любит вид на город и высокие этажи."
+    }
+  ],
+  "rules": [
+    {
+      "id":"r1",
+      "name":"Сипайлово + высокий бюджет → Солнечный",
+      "conditions":[
+        {"fact":"district","op":"==","value":"Сипайлово"},
+        {"fact":"budget","op":"==","value":"high"}
+      ],
+      "action":{"type":"set_goal","goalId":"zhk_sunny"}
+    },
+    {
+      "id":"r2",
+      "name":"Зелёнка + низкий бюджет → Речной",
+      "conditions":[
+        {"fact":"district","op":"==","value":"Зелёнка"},
+        {"fact":"budget","op":"==","value":"low"}
+      ],
+      "action":{"type":"set_goal","goalId":"zhk_rechnoi"}
+    },
+    {
+      "id":"r3",
+      "name":"Центр + высокий бюджет → ЦентрЛюкс",
+      "conditions":[
+        {"fact":"district","op":"==","value":"Центр"},
+        {"fact":"budget","op":"==","value":"high"}
+      ],
+      "action":{"type":"set_goal","goalId":"zhk_centerlux"}
+    },
+    {
+      "id":"r4",
+      "name":"Черниковка + парк → Зелёный квартал",
+      "conditions":[
+        {"fact":"district","op":"==","value":"Черниковка"},
+        {"fact":"near_park","op":"==","value":"yes"}
+      ],
+      "action":{"type":"set_goal","goalId":"zhk_green"}
+    },
+    {
+      "id":"r5",
+      "name":"Сипайлово + предпочитает высокое → prefer_tall",
+      "conditions":[
+        {"fact":"district","op":"==","value":"Сипайлово"},
+        {"fact":"floors","op":"==","value":"high"}
+      ],
+      "action":{"type":"assert_fact","fact":"prefer_tall","value":true}
+    },
+    {
+      "id":"r6",
+      "name":"prefer_tall + средний бюджет → Skyline",
+      "conditions":[
+        {"fact":"prefer_tall","op":"==","value":true},
+        {"fact":"budget","op":"==","value":"medium"}
+      ],
+      "action":{"type":"set_goal","goalId":"zhk_skyline"}
+    }
+  ]
+}

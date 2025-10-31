@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>База знаний по ЖК Уфы</title>
+  <style>
+    :root{--bg:#f3f4f6;--card:#fff;--accent:#1e88e5;--muted:#6b7280}
+    html,body{height:100%;margin:0;font-family:Inter, Roboto, Arial, sans-serif;background:linear-gradient(180deg,#eaf2ff, var(--bg));}
+    .wrap{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
+    .card{width:860px;max-width:96vw;background:var(--card);border-radius:12px;box-shadow:0 8px 30px rgba(15,23,42,0.08);padding:28px;display:grid;grid-template-columns:1fr 380px;gap:20px}
+    .left{display:flex;flex-direction:column;gap:16px}
+    .title{font-size:20px;font-weight:700;color:#0f172a;display:flex;align-items:center;gap:12px}
+    .subtitle{color:var(--muted);font-size:13px}
+    .center-panel{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;border-radius:10px;background:linear-gradient(180deg,#ffffff, #fcfdff);min-height:260px}
+    .big-title{font-size:22px;margin-bottom:6px}
+    .controls{display:flex;gap:12px;margin-top:12px}
+    button{padding:10px 14px;border-radius:8px;border:0;font-weight:600;cursor:pointer}
+    .btn-start{background:var(--accent);color:white}
+    .btn-finish{background:#ef4444;color:white}
+    .question-area{margin-top:8px;width:100%}
+    .question{font-weight:600;margin-bottom:8px}
+    .answers{display:flex;flex-wrap:wrap;gap:8px}
+    .answer{padding:10px 12px;border-radius:8px;border:1px solid #e6edf8;background:#f8fbff;cursor:pointer}
+    .answer:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(30,136,229,0.08)}
+
+    .sidebar{padding:12px;border-radius:10px;background:linear-gradient(180deg,#fff,#fbfcff);display:flex;flex-direction:column;gap:12px}
+    .goal-card{display:flex;flex-direction:column;align-items:center;gap:10px}
+    .goal-card img{width:100%;height:220px;object-fit:cover;border-radius:8px}
+    .goal-name{font-weight:700}
+    .facts, .used-rules{font-size:13px;color:var(--muted);background:#fcfdff;padding:10px;border-radius:8px;border:1px solid #eef2ff}
+
+    .history{font-size:13px;color:var(--muted);max-height:150px;overflow:auto}
+    .small{font-size:12px;color:var(--muted)}
+
+    footer{grid-column:1 / -1;color:var(--muted);font-size:12px;text-align:center;margin-top:6px}
+
+    @media (max-width:920px){
+      .card{grid-template-columns:1fr;}
+      .sidebar img{height:200px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" role="application" aria-label="Экспертная система">
+      <div class="left">
+        <div>
+          <div class="title">База знаний по ЖК Уфы</div>
+          <div class="subtitle">Прототип продукционной экспертной системы</div>
+        </div>
+
+        <div class="center-panel" id="mainPanel">
+          <div class="big-title">Добро пожаловать!</div>
+          <div class="small">Нажмите «Начать», чтобы ответить на вопросы и получить подходящий жилой комплекс.</div>
+
+          <div class="controls">
+            <button id="startBtn" class="btn-start">Начать</button>
+            <button id="finishBtn" class="btn-finish" style="display:none">Закончить</button>
+          </div>
+
+          <div class="question-area" id="questionArea" style="display:none">
+            <div class="question" id="questionText"></div>
+            <div class="answers" id="answersList"></div>
+          </div>
+        </div>
+
+        <div class="history" id="logArea" aria-live="polite"></div>
+      </div>
+
+      <aside class="sidebar">
+        <div class="goal-card" id="resultCard">
+          <img src="" id="goalImage" alt="Изображение ЖК" style="display:none">
+          <div class="goal-name" id="goalName">—</div>
+          <div class="small" id="goalDesc">Результат появится здесь</div>
+        </div>
+
+        <div>
+          <div style="font-weight:700">Текущие факты</div>
+          <div class="facts" id="factsArea">—</div>
+        </div>
+
+        <div>
+          <div style="font-weight:700">Использованные правила</div>
+          <div class="used-rules" id="usedRules">—</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+<script>
+/* ---------- Продукционная экспертная система (внешний rules.json) ---------- */
+let rulesData = null;
+let workingMemory = {}; // факт: значение
+let firedRules = [];
+let currentGoal = null;
+let askedQuestions = new Set();
+
+const startBtn = document.getElementById('startBtn');
+const finishBtn = document.getElementById('finishBtn');
+const questionArea = document.getElementById('questionArea');
+const questionText = document.getElementById('questionText');
+const answersList = document.getElementById('answersList');
+const factsArea = document.getElementById('factsArea');
+const usedRulesArea = document.getElementById('usedRules');
+const logArea = document.getElementById('logArea');
+const goalName = document.getElementById('goalName');
+const goalDesc = document.getElementById('goalDesc');
+const goalImage = document.getElementById('goalImage');
+
+function log(msg){
+  const p = document.createElement('div');
+  p.textContent = msg;
+  logArea.prepend(p);
+}
+
+// Загрузка внешнего файла rules.json (должен лежать рядом с index.html)
+async function loadRules(){
+  try{
+    const res = await fetch('rules.json');
+    if(!res.ok) throw new Error('rules.json не найден или не доступен: ' + res.status + ' ' + res.statusText);
+    rulesData = await res.json();
+    // log('rules.json загружен — ' + (rulesData.rules?.length || 0) + ' правил, ' + (rulesData.goals?.length || 0) + ' целей');
+  }catch(e){
+    rulesData = null;
+    log('Ошибка загрузки rules.json: ' + e.message);
+  }
+}
+
+// Проверка соответствия условия правила известным фактам
+function conditionMatches(cond){
+  const val = workingMemory[cond.fact];
+  if(val === undefined) return false;
+  if(cond.op === '==') return String(val) === String(cond.value);
+  if(cond.op === 'in') return cond.value.includes(val);
+  return false;
+}
+
+function ruleFullyMatches(rule){
+  return rule.conditions.every(conditionMatches);
+}
+
+function rulePartiallyMatches(rule){
+  for(const cond of rule.conditions){
+    if(workingMemory[cond.fact] !== undefined && !conditionMatches(cond)) return false;
+  }
+  return true;
+}
+
+function getMissingFactsForRule(rule){
+  return rule.conditions.filter(c => workingMemory[c.fact] === undefined).map(c=>c.fact);
+}
+
+function fireRule(rule){
+  if(firedRules.includes(rule.id)) return;
+  firedRules.push(rule.id);
+  log('Сработало правило: ' + rule.id + (rule.name ? ' — '+rule.name : ''));
+  if(rule.action.type === 'set_goal'){
+    currentGoal = rule.action.goalId;
+  }else if(rule.action.type === 'assert_fact'){
+    workingMemory[rule.action.fact] = rule.action.value;
+    log('Автоутверждён факт: ' + rule.action.fact + ' = ' + rule.action.value);
+  }
+}
+
+function runInference(){
+  if(!rulesData) return;
+  let progress = true;
+  while(progress && !currentGoal){
+    progress = false;
+    for(const rule of rulesData.rules){
+      if(firedRules.includes(rule.id)) continue;
+      if(ruleFullyMatches(rule)){
+        fireRule(rule);
+        progress = true;
+        break;
+      }
+    }
+  }
+  updateUI();
+}
+
+function chooseNextQuestion(){
+  if(!rulesData) return null;
+  const candidates = {};
+  for(const rule of rulesData.rules){
+    if(firedRules.includes(rule.id)) continue;
+    if(!rulePartiallyMatches(rule)) continue;
+    const missing = getMissingFactsForRule(rule);
+    for(const m of missing){
+      if(askedQuestions.has(m)) continue;
+      candidates[m] = (candidates[m] || 0) + 1;
+    }
+  }
+  let best = null; let bestScore = 0;
+  for(const k in candidates){ if(candidates[k] > bestScore){ best=k; bestScore=candidates[k]; }}
+  if(best) return best;
+  for(const q of (rulesData.questions||[])){
+    if(workingMemory[q.id] === undefined && !askedQuestions.has(q.id)) return q.id;
+  }
+  return null;
+}
+
+function askQuestionById(qid){
+  const q = rulesData.questions.find(x=>x.id===qid);
+  if(!q) return false;
+  askedQuestions.add(qid);
+  questionArea.style.display = '';
+  questionText.textContent = q.text;
+  answersList.innerHTML = '';
+  for(const opt of q.options){
+    const btn = document.createElement('button');
+    btn.className = 'answer';
+    btn.textContent = opt.label;
+    btn.onclick = ()=>{ selectAnswer(qid, opt.value); };
+    answersList.appendChild(btn);
+  }
+  return true;
+}
+
+function selectAnswer(qid, val){
+  workingMemory[qid] = val;
+  log('Факт добавлен: ' + qid + ' = ' + val);
+  updateUI();
+  runInference();
+  if(!currentGoal){
+    const next = chooseNextQuestion();
+    if(next) askQuestionById(next);
+    else {
+      questionArea.style.display = 'none';
+      log('Больше вопросов нет по правилам. Нажмите "Закончить" чтобы показать результат.');
+    }
+  }
+}
+
+function updateUI(){
+  const lines = Object.entries(workingMemory).map(([k,v])=>`<div><b>${k}</b>: ${v}</div>`).join('');
+  factsArea.innerHTML = lines || '—';
+  usedRulesArea.innerHTML = firedRules.length? firedRules.map(id=>id).join('<br>') : '—';
+  if(currentGoal){
+    const g = rulesData.goals.find(x=>x.id===currentGoal);
+    if(g){
+      goalName.textContent = g.name;
+      goalDesc.textContent = g.description;
+      if(g.image){
+        goalImage.style.display = '';
+        goalImage.src = g.image;
+      } else {
+        goalImage.style.display = 'none';
+      }
+      questionArea.style.display = 'none';
+      finishBtn.style.display = 'none';
+      startBtn.textContent = 'Сбросить';
+    }
+  }else{
+    goalName.textContent = '—';
+    goalDesc.textContent = 'Результат появится здесь';
+    goalImage.style.display = 'none';
+  }
+}
+
+function resetAll(){
+  workingMemory = {};
+  firedRules = [];
+  currentGoal = null;
+  askedQuestions = new Set();
+  questionArea.style.display = 'none';
+  startBtn.textContent = 'Начать';
+  finishBtn.style.display = 'none';
+  goalImage.style.display = 'none';
+  log('Система сброшена');
+  updateUI();
+}
+
+startBtn.addEventListener('click', async ()=>{
+  if(startBtn.textContent === 'Сбросить'){
+    resetAll();
+    return;
+  }
+  if(!rulesData){
+    await loadRules();
+    if(!rulesData) return;
+  }
+  resetAll();
+  startBtn.textContent = 'Идёт опрос...';
+  finishBtn.style.display = '';
+  const first = chooseNextQuestion() || (rulesData.questions && rulesData.questions[0] && rulesData.questions[0].id);
+  if(first) askQuestionById(first);
+});
+
+finishBtn.addEventListener('click', ()=>{
+  questionArea.style.display = 'none';
+  finishBtn.style.display = 'none';
+  startBtn.textContent = 'Сбросить';
+  if(currentGoal){
+    updateUI();
+    log('Готово — цель уже достигнута.');
+    return;
+  }
+  let bestRule = null; let bestScore = -1;
+  for(const rule of rulesData.rules){
+    const ok = rulePartiallyMatches(rule);
+    if(!ok) continue;
+    const knownMatch = rule.conditions.filter(c=>workingMemory[c.fact]!==undefined && conditionMatches(c)).length;
+    if(knownMatch > bestScore){ bestScore = knownMatch; bestRule = rule; }
+  }
+  if(bestRule && bestRule.action.type === 'set_goal'){
+    currentGoal = bestRule.action.goalId;
+    fireRule(bestRule);
+    log('По частичным данным выбран наиболее подходящий вариант ('+bestRule.id+').');
+    updateUI();
+  } else {
+    log('Не удалось однозначно определить цель. Показываю текущие факты и использованные правила.');
+    updateUI();
+  }
+});
+
+// Подгружаем правила при старте (если rules.json доступен)
+loadRules();
+</script>
+
+</body>
+</html>
